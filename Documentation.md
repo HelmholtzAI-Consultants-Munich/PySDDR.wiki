@@ -7,6 +7,7 @@ Implement R package (*SDDR*) in Python (*PySDDR*)
 ## Description
 
 SDDR: A unified network architecture for deep distributional regression, in which entire distributions can be learned in a general framework of interpretable regression models and deep neural networks.
+<img width="685" alt="SDDR" src="https://user-images.githubusercontent.com/44869855/154695020-f87459a3-8c07-49f4-a69f-c9e9915ac77d.png">
 
 ## Resources
 
