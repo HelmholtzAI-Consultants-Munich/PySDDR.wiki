@@ -23,6 +23,21 @@ SDDR application *Pre-Print:* https://arxiv.org/pdf/2104.02705.pdf
 
  <img width="984" alt="PySDDR_pipeline" src="https://user-images.githubusercontent.com/44869855/154695308-9b5a3908-9320-48d2-91bc-2932697f0684.png">
 
+## Splines
+
+each of the J splines fj for j in 1,...,J sums to zero over the domain of its feature. You can achieve this by using a more efficient QR decomposition as the one that we have to use for the orthogonalisation of deep neural networks. Should work for any B matrix.
+
+Example:
+```
+import numpy as np
+
+B = np.arange(12).reshape(4,3) # let's say this is an n x p matrix
+C = B.sum(axis=0) # compute column sums
+Cmat = C.reshape(C.shape[0],-1) # reshape to row vector (1 column matrix)
+Cq, _ = np.linalg.qr(Cmat, mode='complete') # compute Q -> should be n x n matrix
+
+constrained_B = np.matmul(B, Cq[:,1:Cq.shape[1]]) # should be n x (p-1) matrix (1 column is "lost" due to the constraint)
+
 # Implementation
 
 ## Testing
@@ -62,6 +77,28 @@ If no error occurs everything is good so go ahead and push your work.
 # Formula Parsing
 
 Pipeline for parsing input formulas
+
+**Steps:**
+
+- compute
+    - B matrix (done)
+    - penalty matrix (done)
+        - use stats model to get penalty matrix for each smoothing spline --> maybe define a patsy (userdefined function), which uses `statsmodel`
+        - how to get the penalty matrix from `dmatrix`?
+        - assemble the different P matrices from different splines and linear part (0 matrix) into a *big* P matrix
+    - unstructured features (done)
+    - assemble parsed formula contents --> get the information we need from the steps before
+- change output to:
+    - dictionary called `parsed_formula_content` which is used as a parameter to initialize the SDDR object (in SDDR class definition there is documentation about the output)
+    - *big* `meta_datadict` which contains B and unstructured data
+
+**Open Questions:**
+
+- Are the columns that patsy returns for spline smoothing the actual basis functions? → does the output in the design matrix correspond to the k basis functions bi(x)?
+    - yes, the output are the k basis functions
+    - we did not get the same final results (for Davids example) because we used the penalty matrix, which David provided but is calculated on a different spline function
+- How to extract the penalty matrix for the spline smoothings?
+    - we think it is not possible to get it from patsy --> the b slines provided by patsy don't return penalties
 
 ## Implementation decisions
 
