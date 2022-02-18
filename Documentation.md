@@ -37,6 +37,7 @@ Cmat = C.reshape(C.shape[0],-1) # reshape to row vector (1 column matrix)
 Cq, _ = np.linalg.qr(Cmat, mode='complete') # compute Q -> should be n x n matrix
 
 constrained_B = np.matmul(B, Cq[:,1:Cq.shape[1]]) # should be n x (p-1) matrix (1 column is "lost" due to the constraint)
+```
 
 # Implementation
 
