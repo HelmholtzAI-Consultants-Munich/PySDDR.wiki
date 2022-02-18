@@ -39,6 +39,88 @@ Cq, _ = np.linalg.qr(Cmat, mode='complete') # compute Q -> should be n x n matri
 constrained_B = np.matmul(B, Cq[:,1:Cq.shape[1]]) # should be n x (p-1) matrix (1 column is "lost" due to the constraint)
 ```
 
+## Orthogonalization of structured part
+
+**When to orthogonalize the structured part?**
+- formula = ~ 1 + z + s(x): don't orthog.
+- formula = ~ 1 + x + s(x): orthog. s(x) wrt x
+- formula = ~ s(x) + s(z): center splines to give one spline the intercept
+
+**When to orthogonalize the unstructured part?**
+only orthogonalize the elements that have common features
+
+- formula = ~ 1 + z + s(x) + deep(w1,w2): don't orthog. because there are no common features
+- formula = ~ 1 + z + s(x) + deep(x): orthog. deep(x) wrt. s(x)
+
+Have the possibility to define which parts of the formula (different structured and unstructured parts) are orthogonalized to which part, e.g. we have an image and a variable lightening, which can be extracted from the image --> per default no orthogonallization would be done but it might makes sense
+
+→ the user can define a custom orthogonalization function
+
+In order to do this properly we have to find out which expression is actually based on which input variables.
+
+- how to find out which term contains which variables: 
+  - take each term
+  - the terms have subterms
+  - the name of the subterms is code
+- parse the code for co_names
+  - find overlap of co_names and variable names in the data dict
+
+Example code on how to parse python code and find the co_names
+
+```
+import parser
+
+code = 'spline(x1, bs="bs")'
+co_names_in_formula = parser.expr(code).compile().co_names
+relevant_variables = set(co_names_in_formula).intersection(set(data.columns))
+
+print(relevant_variables)
+```
+
+→ gives "x1"
+
+Example code on how to subtract constant and linear from spline:
+
+```
+import numpy as np
+# formula = ~ 1 + z + lightning + q + o + deep_mod(image)
+
+n = 4
+p = 3
+B = np.arange(12).reshape(n,p) # let's say this is the spline matrix (evaluated basis function)
+B
+
+L = np.arange(n).reshape(n,1) # and this the linear term
+intercept_col = np.ones((n, 1))
+linearMatrix = np.c_[intercept_col,L]
+linearMatrix
+
+C = np.matmul(np.transpose(B), linearMatrix) # compute column sums
+
+Q, _ = np.linalg.qr(C, mode='complete') # compute Q -> should be n x n matrix
+
+Z = Q[:,2:Q.shape[1]]
+constrained_B = np.matmul(B, Z)
+
+constrained_B 
+# should be n x (p-2) matrix (1 column is "lost" due to the sum-to-zero constraint, 
+# one due to the subtraction of the linear part)
+
+P = np.arange(9).reshape(p,p)
+
+np.matmul(np.matmul(np.transpose(Z), P), Z)
+biggerB = np.c_[intercept_col,L,constrained_B]
+
+```
+
+
+## Computation of Lambda
+
+lambda is used to initialize the SDDR and defines the penalties
+
+→ we would like to use the degrees of freedom instead of lambda because they are more easy to interpret
+
+
 # Implementation
 
 ## Testing
@@ -50,12 +132,12 @@ Testing with Python
 
 Automatic testing for git commits: https://blog.ordix.de/technologien/build-on-commit-mit-jenkins-und-git
 
-### Integrations tests:
+**Integrations tests**
 
 - simple_gam
 - gamlss
 
-### Unit Tests
+**Unit Tests**
 
 For now we use Python standard library for unit tests `unittest`
 
@@ -75,7 +157,7 @@ python integration_test.py
 
 If no error occurs everything is good so go ahead and push your work.
 
-# Formula Parsing
+## Formula Parsing
 
 Pipeline for parsing input formulas
 
@@ -101,7 +183,7 @@ Pipeline for parsing input formulas
 - How to extract the penalty matrix for the spline smoothings?
     - we think it is not possible to get it from patsy --> the b slines provided by patsy don't return penalties
 
-## Implementation decisions
+### Implementation decisions
 
 → parse structured terms with patsy package: [https://patsy.readthedocs.io/en/latest/overview.html](https://patsy.readthedocs.io/en/latest/overview.html)
 
@@ -119,12 +201,12 @@ Pipeline for parsing input formulas
 
 → parse unstructured terms manually.
 
-## Formula Design and Parsing for SDDR
+### Formula Design and Parsing for SDDR
 
 - one formula for each parameter of the distribution → specified by family
 - if parameter should be treated as constant, set to: `~ 1`
 
-## Design of formula:
+### Design of formula
 
 - right hand sided formulas, e.g. `~ x1 + x2`
 
@@ -158,7 +240,7 @@ Pipeline for parsing input formulas
 - specified by `d()`
 - `d()` can be replaced by a name that is specified in `list_of_deep_models` (a named list of functions specifying a keras model), e.g. `~ 1 + s(x) + my_deep_mod(a,b,c)` → `my_deep_mod` is the name of the neural net specified in `list_of_deep_models` and a,b,c are features modeled via this network
 
-## Parsing of Formulas:
+### Parsing of Formulas
 
 *Checkups:*
 
