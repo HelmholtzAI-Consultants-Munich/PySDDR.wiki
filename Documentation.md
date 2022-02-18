@@ -1,5 +1,3 @@
-Project Documentation
-
 # Project Description
 
 ## Goal
@@ -20,4 +18,132 @@ SDDR: A unified network architecture for deep distributional regression, in whic
 
 SDDR application *Pre-Print:* https://arxiv.org/pdf/2104.02705.pdf
 
-*Presentations:*
+# Implementation
+
+## Testing
+
+Testing with Python
+
+- https://realpython.com/python-testing/
+- https://docs.python-guide.org/writing/tests/
+
+Automatic testing for git commits: https://blog.ordix.de/technologien/build-on-commit-mit-jenkins-und-git
+
+### Integrations tests:
+
+- simple_gam
+- gamlss
+
+### Unit Tests
+
+For now we use Python standard library for unit tests `unittest`
+
+- `parse_formula_content`
+- `MyDataSet` → Torch Object test
+- network: test init, forward (loss), backward
+
+## How to test before pushing to GitHub repo
+
+Every time before a new push from your local repo to the remote an integration and unit tests need to be run successfully:
+
+```
+python test.py
+python integration_test.py
+
+```
+
+If no error occurs everything is good so go ahead and push your work.
+
+# Formula Parsing
+
+Pipeline for parsing input formulas
+
+## Implementation decisions
+
+→ parse structured terms with patsy package: [https://patsy.readthedocs.io/en/latest/overview.html](https://patsy.readthedocs.io/en/latest/overview.html)
+
+*advantage:*
+
+- it automatically creates the correct design matrix, e.g. it considers interactions and factor variables and creates the correct columns for them
+- it can handle right-hand formulas → no need for extra check because it will throw an error if that’s not the case
+- one can return normal pandas data frames instead of designMatrix objects
+- one can define custom functions that can be interpreted and evaluated within the formula, e.g `s(x, param)` where you define your own function s → `def s(x,param)`:
+- it can interpret splines:
+    - `bs()`: general b-splines [https://patsy.readthedocs.io/en/latest/API-reference.html#patsy.bs](https://patsy.readthedocs.io/en/latest/API-reference.html#patsy.bs)
+    - `cr()`: natural cubic splines [https://patsy.readthedocs.io/en/latest/API-reference.html#patsy.cr](https://patsy.readthedocs.io/en/latest/API-reference.html#patsy.cr)
+    - `cc()`: cyclic cubic splines [https://patsy.readthedocs.io/en/latest/API-reference.html#patsy.cc](https://patsy.readthedocs.io/en/latest/API-reference.html#patsy.cc)
+    - `te()`: tensor product smooth [https://patsy.readthedocs.io/en/latest/API-reference.html#patsy.te](https://patsy.readthedocs.io/en/latest/API-reference.html#patsy.te)
+
+→ parse unstructured terms manually.
+
+## Formula Design and Parsing for SDDR
+
+- one formula for each parameter of the distribution → specified by family
+- if parameter should be treated as constant, set to: `~ 1`
+
+## Design of formula:
+
+- right hand sided formulas, e.g. `~ x1 + x2`
+
+*non-linear structured effects:*
+
+- specified by `s()`
+- use format of `mgcv` R package (Mixed GAM Computation Vehicle with Automatic SmoothnessEstimation) → `s()`: Function used in definition of smooth terms within gammodel formulae. The function does not evaluate a (spline) smooth - it exists purely to help set up a model using spline based smooths
+- attributes:
+    - `…` : a list of variables that are the covariates that this smooth is a function of
+    - `k` : the dimension of the basis used to represent the smooth term. The default depends on the number of variables that the smooth is a function of. k should not be less than the dimension of the null space of the penalty for the term, but will be reset if it is.
+    - `bs` : a two letter character string indicating the (penalized) smoothing basis to use
+    - others → see: [https://cran.r-project.org/web/packages/mgcv/mgcv.pdf](https://cran.r-project.org/web/packages/mgcv/mgcv.pdf) under “s”
+- available penalized smooth basis:
+    - `bs="tp"`: Thin plate regression splines
+    → `bs="ts"` is as "tp" but with a modification to the smoothing penalty
+    - `bs="ds"`: Duchon splines
+    - `bs="cr"`: Cubic regression splines
+    → `bs="cs"` specifies a shrinkage version of "cr"
+    → `bs="cc"` specifies a cyclic cubic regression splines
+    - `bs="sos"`: Splines on the sphere
+    - `bs="ps"`: P-splines
+    → `bs="cp"` gives a cyclic version of a P-spline
+    - `bs="re"`: Random effects
+    - `bs="mrf"`: Markov Random Fields
+    - `bs="gp"`: Gaussian process smooths
+    - `bs="so"`: Soap film smooths
+- for more information on splines see: [https://cran.r-project.org/web/packages/mgcv/mgcv.pdf](https://cran.r-project.org/web/packages/mgcv/mgcv.pdf) under “smooth.terms”
+
+*deep learning predictors:*
+
+- specified by `d()`
+- `d()` can be replaced by a name that is specified in `list_of_deep_models` (a named list of functions specifying a keras model), e.g. `~ 1 + s(x) + my_deep_mod(a,b,c)` → `my_deep_mod` is the name of the neural net specified in `list_of_deep_models` and a,b,c are features modeled via this network
+
+## Parsing of Formulas:
+
+*Checkups:*
+
+- check if given distribution name (param. `family`) comes from list of available distributions
+- check if all given features (stored in data matrix) have names
+- get and check names of given networks → in python: hand them over as dictionary with `{name:network}`?
+- check how many parameters the given distribution has (e.g. normal distr. has two parameters) and then check if number of given formulas is too much → drop the formulas that are too much
+- check if formulas are one-sided → no `y` before `~` defined
+
+*Formula Parsing:*
+
+1. check formula → get position of `s()`, `te()`, `ti()` and `d()` terms and linear model
+2. check if we have an intercept only or NULL model
+3. format the formula terms
+    - resolve formula formatting problems, e.g. only open but not closing bracket `(s(x)`
+    - when `~ .` is defined then retrieve names of all covariates to build the matrix
+4. get linear terms
+    - retrieve linear part (filter out terms with special characters `s()`, `te()`, `ti()` and `d()`)
+    - output data.frame or matrix including all features used in the linear term, e.g. `~ a + b + c` → get matrix with columns a,b,c
+    - add a column with 1s if intercept is desired, e.g `~ 1+ a + b + c` → matrix with column of 1s, a,b,c
+    - if no linear terms available return NULL
+5. get smoothing terms (we don’t consider `te()`, `ti()` smoothers yet)
+    - extract smooth terms by special character `s()`
+    - extract names from features that are used in the smooth terms
+    - construct each smooth term with `smoothCon {mgcv}` → returns the basis functions (as many as defined by `k` (dimension of the basis)) in a matrix format and additional information (e.g. penalty matrix)
+    - add a default smoothing penalty ?? (not sure what it does)
+    - if no smoothing terms available return NULL
+6. get deep terms
+    - extract deep terms by network names given by the user
+    - for each network return data.frame or matrix with features used by the network
+    - if no unstructured terms available return NULL
