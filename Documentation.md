@@ -278,3 +278,4 @@ Pipeline for parsing input formulas
 Interface that connects the user input with the SDDR implementation:
 
 ![UI_PySDDR](https://user-images.githubusercontent.com/44869855/154695174-3f61db21-c95c-4efd-b2fb-004ba7a77cfa.png)
+
