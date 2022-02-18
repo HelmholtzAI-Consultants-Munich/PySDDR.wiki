@@ -19,6 +19,10 @@ SDDR: A unified network architecture for deep distributional regression, in whic
 
 SDDR application *Pre-Print:* https://arxiv.org/pdf/2104.02705.pdf
 
+# Pipeline
+
+ <img width="984" alt="PySDDR_pipeline" src="https://user-images.githubusercontent.com/44869855/154695308-9b5a3908-9320-48d2-91bc-2932697f0684.png">
+
 # Implementation
 
 ## Testing
@@ -148,3 +152,9 @@ Pipeline for parsing input formulas
     - extract deep terms by network names given by the user
     - for each network return data.frame or matrix with features used by the network
     - if no unstructured terms available return NULL
+
+# User Interface
+
+Interface that connects the user input with the SDDR implementation:
+
+![UI_PySDDR](https://user-images.githubusercontent.com/44869855/154695174-3f61db21-c95c-4efd-b2fb-004ba7a77cfa.png)
